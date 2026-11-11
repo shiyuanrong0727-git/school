@@ -48,6 +48,36 @@
     .animate-gentle {
       animation: gentle-pulse 2s infinite ease-in-out;
     }
+    /* A4 雙面列印專用樣式 */
+  @media print {
+    body {
+      background: white !important;
+      color: black !important;
+      font-size: 12pt;
+    }
+    /* 隱藏所有非列印元件 */
+    header, .fixed, button, .no-print, #admin-auth-modal, #settings-modal, #multi-role-modal {
+      display: none !important;
+    }
+    /* A4 實體頁面容器 */
+    .print-a4-page {
+      width: 210mm;
+      min-height: 297mm;
+      padding: 15mm 20mm;
+      margin: 0 auto;
+      page-break-after: always;
+      position: relative;
+      background: white;
+      box-sizing: border-box;
+    }
+    .print-a4-page:last-child {
+      page-break-after: avoid;
+    }
+    .print-signature-img {
+      max-height: 60px;
+      object-fit: contain;
+    }
+  }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans touch-action-manipulation antialiased selection:bg-school-100 pb-28">
@@ -207,7 +237,13 @@
       <div class="p-4 overflow-y-auto flex-1 space-y-3" id="summary-content-list">
       </div>
 
-      <div class="p-3 bg-slate-50 border-t border-slate-100 flex flex-col gap-2">
+     <div class="p-3 bg-slate-50 border-t border-slate-100 flex flex-col gap-2">
+        <!-- 【新增的 A4 列印按鈕】 -->
+        <button onclick="printA4Report()" class="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+          <i class="fa-solid fa-print"></i>
+          <span>列印 A4 雙面巡堂報告（含簽名）</span>
+        </button>
+
         <button onclick="syncToGoogleSheets()" id="btn-sync-gsheet" class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
           <i class="fa-solid fa-cloud-arrow-up"></i>
           <span>一鍵寫入 Google 試算表（整合同仁巡查成一橫列）</span>
@@ -483,7 +519,7 @@
     let departmentRolesConfig = [
       {
         department: '教務處',
-        roles: ['教學組', '實研組', '設備組', '註冊組', '教務主任']
+        roles: ['教學組', '實研組', '設備組', '註冊組', '資訊組', '教務主任']
       },
       {
         department: '學務處',
@@ -499,11 +535,15 @@
       },
       {
         department: '圖書館',
-        roles: ['資訊組', '讀者服務組', '圖書館主任']
+        roles: ['國際教育組', '圖書館主任']
       },
       {
         department: '實習處',
         roles: ['實習組', '實習主任']
+      },
+      {
+        department: '補校',
+        roles: ['教導組', '補校主任']
       },
       {
         department: '校長室',
@@ -1966,6 +2006,132 @@
       renderNavigation();
       renderClassCards();
     };
+    function printA4Report() {
+      // 1. 檢查是否已經完成電子簽名
+      if (!signatureDataUrl) {
+        showToast("提醒：尚未完成手寫簽名，建議先送出並簽名再列印", "fa-triangle-exclamation");
+      }
+
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('zh-TW');
+      const period = document.getElementById('period-select').value;
+      const inspector = getInspectorsFormattedString();
+
+      const allItems = Object.values(inspectionData);
+      const recorded = allItems.filter(item => item.selectedTags.length > 0 || item.remark.trim().length > 0);
+      const warningList = allItems.filter(item => item.selectedTags.some(tid => {
+        const t = STATUS_TAGS.find(x => x.id === tid);
+        return t && t.type === 'warning';
+      }));
+
+      // 2. 動態建立一個隱藏的列印專用容器
+      let printContainer = document.getElementById('print-preview-container');
+      if (!printContainer) {
+        printContainer = document.createElement('div');
+        printContainer.id = 'print-preview-container';
+        document.body.appendChild(printContainer);
+      }
+
+      // 3. 組合 A4 雙面內容（正面：巡堂總表與統計；背面：異常與詳細記錄暨簽名頁）
+      printContainer.innerHTML = `
+        <!-- A4 頁面一：正面（巡堂概況與統計） -->
+        <div class="print-a4-page">
+          <div style="text-align: center; border-bottom: 2px solid #166534; padding-bottom: 12px; margin-bottom: 20px;">
+            <h2 style="font-size: 18pt; font-weight: bold; margin: 0; color: #14532d;">新北市立樟樹國際實中 - 教學巡堂紀錄表</h2>
+            <p style="font-size: 10pt; color: #555; margin-top: 4px;">巡查日期：${dateStr} ｜ 巡查時段：${period} ｜ 巡查人員：${escapeHtml(inspector)}</p>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <h3 style="font-size: 12pt; font-weight: bold; border-left: 4px solid #16a34a; padding-left: 8px; margin-bottom: 10px;">一、 全校巡查數據摘要</h3>
+            <table style="width: 100%; border-collapse: collapse; font-size: 10pt;">
+              <tr>
+                <td style="border: 1px solid #cbd5e1; padding: 8px; background: #f8fafc; font-weight: bold; width: 30%;">總查核班級數</td>
+                <td style="border: 1px solid #cbd5e1; padding: 8px;">${allItems.length} 班</td>
+                <td style="border: 1px solid #cbd5e1; padding: 8px; background: #f8fafc; font-weight: bold; width: 30%;">需留意/異常數</td>
+                <td style="border: 1px solid #cbd5e1; padding: 8px; color: ${warningList.length > 0 ? '#dc2626' : '#16a34a'}; font-weight: bold;">${warningList.length} 項</td>
+              </tr>
+            </table>
+          </div>
+
+          <div style="margin-bottom: 20px;">
+            <h3 style="font-size: 12pt; font-weight: bold; border-left: 4px solid #16a34a; padding-left: 8px; margin-bottom: 10px;">二、 需特別留意班級與狀況摘要</h3>
+            ${recorded.length === 0 ? '<p style="font-size: 10pt; color: #666; padding: 10px;">本次巡查各班教學秩序良好，無特殊異常狀況。</p>' : `
+              <table style="width: 100%; border-collapse: collapse; font-size: 9.5pt;">
+                <thead>
+                  <tr style="background: #f1f5f9;">
+                    <th style="border: 1px solid #cbd5e1; padding: 6px; width: 20%;">班級</th>
+                    <th style="border: 1px solid #cbd5e1; padding: 6px; width: 35%;">情境標籤</th>
+                    <th style="border: 1px solid #cbd5e1; padding: 6px; width: 45%;">現場備註說明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${recorded.map(it => {
+                    const tags = it.selectedTags.map(tid => {
+                      const f = STATUS_TAGS.find(t => t.id === tid);
+                      return f ? f.label : tid;
+                    }).join('、');
+                    return `
+                      <tr>
+                        <td style="border: 1px solid #cbd5e1; padding: 6px; text-align: center; font-weight: bold;">${escapeHtml(it.className)}</td>
+                        <td style="border: 1px solid #cbd5e1; padding: 6px; color: #b91c1c;">${escapeHtml(tags || '正常')}</td>
+                        <td style="border: 1px solid #cbd5e1; padding: 6px;">${escapeHtml(it.remark || '無')}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            `}
+          </div>
+
+          <div style="position: absolute; bottom: 20mm; left: 20mm; right: 20mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10pt;">
+            <div>
+              <p>教務處督學/組長複核：____________</p>
+            </div>
+            <div style="text-align: right;">
+              <p>（第 1 頁 / 共 2 頁）</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- A4 頁面二：背面（完整紀錄彙整與電子簽名壓入） -->
+        <div class="print-a4-page">
+          <div style="border-bottom: 2px solid #166534; padding-bottom: 12px; margin-bottom: 20px;">
+            <h3 style="font-size: 14pt; font-weight: bold; margin: 0; color: #14532d;">樟樹國際實中巡堂紀錄表（續）- 簽署與核備頁</h3>
+            <p style="font-size: 10pt; color: #555; margin-top: 4px;">列印時間：${new Date().toLocaleString('zh-TW')}</p>
+          </div>
+
+          <div style="margin-bottom: 30px;">
+            <h4 style="font-size: 11pt; font-weight: bold; margin-bottom: 8px;">三、 巡查同仁電子簽章與核備</h4>
+            <div style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 15px; background: #fbfbfb; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <p style="font-size: 10pt; margin: 0 0 5px 0;"><strong>巡查單位與人員：</strong>${escapeHtml(inspector)}</p>
+                <p style="font-size: 10pt; margin: 0 0 5px 0;"><strong>認證狀態：</strong>${signatureDataUrl ? '✅ 已完成手寫電子簽章加密綁定' : '⚠️ 尚未完成線上簽名'}</p>
+                <p style="font-size: 9pt; color: #666; margin: 0;">本表單由系統自動彙整產出，具備行政巡查佐證效力。</p>
+              </div>
+              <div style="text-align: center;">
+                <p style="font-size: 9pt; color: #555; margin-bottom: 4px;">巡查同仁簽章：</p>
+                ${signatureDataUrl ? `<img src="${signatureDataUrl}" class="print-signature-img" alt="電子簽名">` : '<div style="border: 1px dashed #94a3b8; width: 120px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 8pt; color: #94a3b8;">未簽名</div>'}
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top: 40px; border-top: 1px dashed #cbd5e1; padding-top: 20px;">
+            <h4 style="font-size: 11pt; font-weight: bold; margin-bottom: 8px;">四、 行政主管決行</h4>
+            <div style="height: 80px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; display: flex; justify-content: space-between;">
+              <span style="font-size: 9pt; color: #666;">教務主任 / 校長批示：</span>
+              <span style="font-size: 9pt; color: #666;">日期：民國      年      月      日</span>
+            </div>
+          </div>
+
+          <div style="position: absolute; bottom: 20mm; left: 20mm; right: 20mm; text-align: right; font-size: 10pt;">
+            <p>（第 2 頁 / 共 2 頁）</p>
+          </div>
+        </div>
+      `;
+
+      // 4. 呼叫瀏覽器列印窗體
+      window.print();
+    }
   </script>
 </body>
 </html>
