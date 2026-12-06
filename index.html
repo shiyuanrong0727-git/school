@@ -1926,172 +1926,253 @@
 
       toggleConfirmModal(false);
       toggleSummaryModal(true);
-      showToast("✅ 巡堂紀錄與電子簽署已完成確認！", "fa-circle-check");
+      showToast("✅ 已完成簽名，正在產生 A4 PDF 並寫入 Google 試算表...", "fa-circle-check");
+      syncToGoogleSheets();
     }
 
-    function showToast(msg, icon = 'fa-circle-check') {
-      const toast = document.getElementById('toast');
-      const iconEl = document.getElementById('toast-icon');
-      const textEl = document.getElementById('toast-message');
+    async function syncToGoogleSheets() {
+      const url = googleSheetWebhookUrl || (document.getElementById('setting-gas-url') ? document.getElementById('setting-gas-url').value.trim() : '');
+      if (!url) {
+        showToast("尚未設定 Google Apps Script 網址", "fa-triangle-exclamation");
+        return;
+      }
 
-      iconEl.className = `fa-solid ${icon} text-emerald-400`;
-      textEl.innerText = msg;
-
-      toast.classList.remove('opacity-0', 'pointer-events-none');
-      toast.classList.add('opacity-100');
-
-      setTimeout(() => {
-        toast.classList.remove('opacity-100');
-        toast.classList.add('opacity-0', 'pointer-events-none');
-      }, 2400);
-    }
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-    }
-
-    function updateHeaderTime() {
-      const now = new Date();
-      const dateStr = now.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' });
-      const timeStr = now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
-      document.getElementById('current-time-display').innerText = `${dateStr} · ${timeStr}`;
-    }
-
-    window.onload = function() {
-      initializeData();
-      renderDepartmentsDropdown();
-      updateHeaderTime();
-      setInterval(updateHeaderTime, 30000);
-      renderNavigation();
-      renderClassCards();
-    };
-  </script>
-  function printA4Report() {
-      // 1. 檢查是否已經完成電子簽名
-      if (!signatureDataUrl) {
-        showToast("提醒：尚未完成手寫簽名，建議先送出並簽名再列印", "fa-triangle-exclamation");
+      const btn = document.getElementById('btn-sync-gsheet');
+      const originalText = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在產生 PDF 並寫入 Google 試算表...';
+        btn.disabled = true;
       }
 
       const now = new Date();
       const dateStr = now.toLocaleDateString('zh-TW');
-      const period = document.getElementById('period-select').value;
+      const timeStr = now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
       const inspector = getInspectorsFormattedString();
+      const period = document.getElementById('period-select').value;
 
       const allItems = Object.values(inspectionData);
-      const recorded = allItems.filter(item => item.selectedTags.length > 0 || item.remark.trim().length > 0);
-      const warningList = allItems.filter(item => item.selectedTags.some(tid => {
-        const t = STATUS_TAGS.find(x => x.id === tid);
-        return t && t.type === 'warning';
-      }));
+      const totalClasses = allItems.length;
+      const checkedClasses = allItems.filter(i => i.reviewed || i.selectedTags.length > 0 || (i.remark && i.remark.trim().length > 0)).length;
 
-      // 2. 動態建立一個隱藏的列印專用容器
-      let printContainer = document.getElementById('print-preview-container');
-      if (!printContainer) {
-        printContainer = document.createElement('div');
-        printContainer.id = 'print-preview-container';
-        document.body.appendChild(printContainer);
+      const issueItems = allItems.filter(item => {
+        const hasWarnTag = item.selectedTags.some(tid => {
+          const t = STATUS_TAGS.find(x => x.id === tid);
+          return t && t.type === 'warning';
+        });
+        return hasWarnTag || (item.remark && item.remark.trim().length > 0);
+      });
+
+      const pedagogyItems = allItems.filter(item => {
+        return item.selectedTags.some(tid => {
+          const t = STATUS_TAGS.find(x => x.id === tid);
+          return t && (t.type === 'pedagogy' || t.type === 'normal');
+        });
+      });
+
+      let issueSummaryText = "全校教學與秩序正常，無特別異常";
+      if (issueItems.length > 0) {
+        issueSummaryText = issueItems.map(it => {
+          const tags = it.selectedTags.map(tid => {
+            const f = STATUS_TAGS.find(t => t.id === tid);
+            return f ? f.label : tid;
+          }).join('、');
+          let desc = `【${it.className}】`;
+          if (tags) desc += ` ${tags}`;
+          if (it.remark && it.remark.trim()) desc += ` (備註: ${it.remark.trim()})`;
+          return desc;
+        }).join('；\n');
       }
 
-      // 3. 組合 A4 雙面內容（正面：巡堂總表與統計；背面：異常與詳細記錄暨簽名頁）
-      printContainer.innerHTML = `
-        <!-- A4 頁面一：正面（巡堂概況與統計） -->
-        <div class="print-a4-page">
-          <div style="text-align: center; border-bottom: 2px solid #166534; padding-bottom: 12px; margin-bottom: 20px;">
-            <h2 style="font-size: 18pt; font-weight: bold; margin: 0; color: #14532d;">新北市立樟樹國際實中 - 教學巡堂紀錄表</h2>
-            <p style="font-size: 10pt; color: #555; margin-top: 4px;">巡查日期：${dateStr} ｜ 巡查時段：${period} ｜ 巡查人員：${escapeHtml(inspector)}</p>
-          </div>
+      let pedagogySummaryText = "常態教學";
+      if (pedagogyItems.length > 0) {
+        pedagogySummaryText = pedagogyItems.map(it => {
+          const pTags = it.selectedTags
+            .map(tid => STATUS_TAGS.find(t => t.id === tid))
+            .filter(t => t && (t.type === 'pedagogy' || t.type === 'normal'))
+            .map(t => t.label)
+            .join('、');
+          return `【${it.className}】${pTags}`;
+        }).join('；\n');
+      }
 
-          <div style="margin-bottom: 20px;">
-            <h3 style="font-size: 12pt; font-weight: bold; border-left: 4px solid #16a34a; padding-left: 8px; margin-bottom: 10px;">一、 全校巡查數據摘要</h3>
-            <table style="width: 100%; border-collapse: collapse; font-size: 10pt;">
-              <tr>
-                <td style="border: 1px solid #cbd5e1; padding: 8px; background: #f8fafc; font-weight: bold; width: 30%;">總查核班級數</td>
-                <td style="border: 1px solid #cbd5e1; padding: 8px;">${allItems.length} 班</td>
-                <td style="border: 1px solid #cbd5e1; padding: 8px; background: #f8fafc; font-weight: bold; width: 30%;">需留意/異常數</td>
-                <td style="border: 1px solid #cbd5e1; padding: 8px; color: ${warningList.length > 0 ? '#dc2626' : '#16a34a'}; font-weight: bold;">${warningList.length} 項</td>
-              </tr>
-            </table>
-          </div>
+      const overallStatus = issueItems.length > 0 ? `有 ${issueItems.length} 項需留意` : "良好正常";
+      const progressText = `${checkedClasses}/${totalClasses} 班 (${Math.round((checkedClasses / (totalClasses || 1)) * 100)}%)`;
+      const signStatus = signatureDataUrl ? "已完成手寫電子簽署" : "未簽名";
 
-          <div style="margin-bottom: 20px;">
-            <h3 style="font-size: 12pt; font-weight: bold; border-left: 4px solid #16a34a; padding-left: 8px; margin-bottom: 10px;">二、 需特別留意班級與狀況摘要</h3>
-            ${recorded.length === 0 ? '<p style="font-size: 10pt; color: #666; padding: 10px;">本次巡查各班教學秩序良好，無特殊異常狀況。</p>' : `
-              <table style="width: 100%; border-collapse: collapse; font-size: 9.5pt;">
-                <thead>
-                  <tr style="background: #f1f5f9;">
-                    <th style="border: 1px solid #cbd5e1; padding: 6px; width: 20%;">班級</th>
-                    <th style="border: 1px solid #cbd5e1; padding: 6px; width: 35%;">情境標籤</th>
-                    <th style="border: 1px solid #cbd5e1; padding: 6px; width: 45%;">現場備註說明</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${recorded.map(it => {
-                    const tags = it.selectedTags.map(tid => {
-                      const f = STATUS_TAGS.find(t => t.id === tid);
-                      return f ? f.label : tid;
-                    }).join('、');
-                    return `
-                      <tr>
-                        <td style="border: 1px solid #cbd5e1; padding: 6px; text-align: center; font-weight: bold;">${escapeHtml(it.className)}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 6px; color: #b91c1c;">${escapeHtml(tags || '正常')}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 6px;">${escapeHtml(it.remark || '無')}</td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            `}
-          </div>
+      const singleInspectionRow = [
+        dateStr,
+        timeStr,
+        period,
+        inspector,
+        overallStatus,
+        issueSummaryText,
+        pedagogySummaryText,
+        progressText,
+        signStatus
+      ];
 
-          <div style="position: absolute; bottom: 20mm; left: 20mm; right: 20mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10pt;">
-            <div>
-              <p>教務處督學/組長複核：____________</p>
-            </div>
-            <div style="text-align: right;">
-              <p>（第 1 頁 / 共 2 頁）</p>
-            </div>
-          </div>
-        </div>
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: "appendAndPdf",
+            row: singleInspectionRow,
+            meta: {
+              dateStr: dateStr,
+              timeStr: timeStr,
+              period: period,
+              inspector: inspector,
+              overallStatus: overallStatus,
+              progressText: progressText,
+              issueSummaryText: issueSummaryText,
+              pedagogySummaryText: pedagogySummaryText,
+              signatureDataUrl: signatureDataUrl || ""
+            }
+          })
+        });
 
-        <!-- A4 頁面二：背面（完整紀錄彙整與電子簽名壓入） -->
-        <div class="print-a4-page">
-          <div style="border-bottom: 2px solid #166534; padding-bottom: 12px; margin-bottom: 20px;">
-            <h3 style="font-size: 14pt; font-weight: bold; margin: 0; color: #14532d;">樟樹國際實中巡堂紀錄表（續）- 簽署與核備頁</h3>
-            <p style="font-size: 10pt; color: #555; margin-top: 4px;">列印時間：${new Date().toLocaleString('zh-TW')}</p>
-          </div>
-
-          <div style="margin-bottom: 30px;">
-            <h4 style="font-size: 11pt; font-weight: bold; margin-bottom: 8px;">三、 巡查同仁電子簽章與核備</h4>
-            <div style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 15px; background: #fbfbfb; display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <p style="font-size: 10pt; margin: 0 0 5px 0;"><strong>巡查單位與人員：</strong>${escapeHtml(inspector)}</p>
-                <p style="font-size: 10pt; margin: 0 0 5px 0;"><strong>認證狀態：</strong>${signatureDataUrl ? '✅ 已完成手寫電子簽章加密綁定' : '⚠️ 尚未完成線上簽名'}</p>
-                <p style="font-size: 9pt; color: #666; margin: 0;">本表單由系統自動彙整產出，具備行政巡查佐證效力。</p>
-              </div>
-              <div style="text-align: center;">
-                <p style="font-size: 9pt; color: #555; margin-bottom: 4px;">巡查同仁簽章：</p>
-                ${signatureDataUrl ? `<img src="${signatureDataUrl}" class="print-signature-img" alt="電子簽名">` : '<div style="border: 1px dashed #94a3b8; width: 120px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 8pt; color: #94a3b8;">未簽名</div>'}
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-top: 40px; border-top: 1px dashed #cbd5e1; padding-top: 20px;">
-            <h4 style="font-size: 11pt; font-weight: bold; margin-bottom: 8px;">四、 行政主管決行</h4>
-            <div style="height: 80px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; display: flex; justify-content: space-between;">
-              <span style="font-size: 9pt; color: #666;">教務主任 / 校長批示：</span>
-              <span style="font-size: 9pt; color: #666;">日期：民國      年      月      日</span>
-            </div>
-          </div>
-
-          <div style="position: absolute; bottom: 20mm; left: 20mm; right: 20mm; text-align: right; font-size: 10pt;">
-            <p>（第 2 頁 / 共 2 頁）</p>
-          </div>
-        </div>
-      `;
-
-      // 4. 呼叫瀏覽器列印窗體
-      window.print();
+        showToast("✅ 已送出簽名並產生 A4 PDF，請至 Google 試算表查看連結！");
+      } catch (e) {
+        showToast("已送出請求，請至 Google 試算表確認是否已新增資料");
+      } finally {
+        if (btn) {
+          btn.innerHTML = originalText;
+          btn.disabled = false;
+        }
+      }
     }
-</body>
-</html>
+    function doPost(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getActiveSheet();
+    var payload = JSON.parse(e.postData.contents);
+
+    if (payload.action === "test") {
+      return ContentService.createTextOutput(JSON.stringify({ status: "ok", msg: "連線成功！" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow([
+        "巡查日期", "紀錄時間", "節次", "巡堂同仁", "整體概況",
+        "需留意/異常班級摘要", "特殊教學活動班級摘要", "查核進度",
+        "電子簽核狀態", "A4雙面PDF連結"
+      ]);
+    }
+
+    var meta = payload.meta || {};
+    var pdfUrl = "";
+
+    if (meta.dateStr || payload.row) {
+      pdfUrl = createInspectionA4Pdf(ss, meta, payload.row || []);
+    }
+
+    var rowToAppend = Array.isArray(payload.row) ? payload.row.slice() : [
+      meta.dateStr || "",
+      meta.timeStr || "",
+      meta.period || "",
+      meta.inspector || "",
+      meta.overallStatus || "",
+      meta.issueSummaryText || "",
+      meta.pedagogySummaryText || "",
+      meta.progressText || "",
+      meta.signatureDataUrl ? "已完成手寫電子簽署" : "未簽名"
+    ];
+
+    while (rowToAppend.length < 9) {
+      rowToAppend.push("");
+    }
+    rowToAppend[9] = pdfUrl;
+
+    sheet.appendRow(rowToAppend);
+
+    return ContentService.createTextOutput(JSON.stringify({ status: "success", pdfUrl: pdfUrl }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function createInspectionA4Pdf(ss, meta, rowArr) {
+  var dateStr = meta.dateStr || rowArr[0] || "";
+  var timeStr = meta.timeStr || rowArr[1] || "";
+  var period = meta.period || rowArr[2] || "";
+  var inspector = meta.inspector || rowArr[3] || "";
+  var overallStatus = meta.overallStatus || rowArr[4] || "";
+  var issueSummary = escapeHtmlGas(meta.issueSummaryText || rowArr[5] || "無").replace(/\n/g, "<br>");
+  var pedagogySummary = escapeHtmlGas(meta.pedagogySummaryText || rowArr[6] || "常態教學").replace(/\n/g, "<br>");
+  var progressText = meta.progressText || rowArr[7] || "";
+  var sigDataUrl = meta.signatureDataUrl || "";
+
+  var sigImgHtml = sigDataUrl
+    ? '<img src="' + sigDataUrl + '" style="max-height: 65px; max-width: 180px; object-fit: contain;" alt="巡查同仁簽名">'
+    : '<span style="color: #888; font-size: 10pt;">（未附簽名檔）</span>';
+
+  var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
+    '@page { size: A4 portrait; margin: 15mm 18mm; }' +
+    'body { font-family: "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif; color: #1e293b; font-size: 11pt; line-height: 1.5; margin: 0; padding: 0; }' +
+    '.page-break { page-break-before: always; }' +
+    'h1 { font-size: 17pt; color: #14532d; text-align: center; margin: 0 0 6px 0; border-bottom: 2px solid #166534; padding-bottom: 8px; }' +
+    '.meta-bar { text-align: center; font-size: 10pt; color: #475569; margin-bottom: 16px; }' +
+    'h2 { font-size: 12pt; color: #166534; border-left: 4px solid #16a34a; padding-left: 8px; margin: 16px 0 8px 0; }' +
+    'table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10pt; }' +
+    'th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; vertical-align: top; }' +
+    'th { background-color: #f1f5f9; width: 22%; font-weight: bold; }' +
+    '.box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; background: #f8fafc; margin-bottom: 14px; }' +
+    '.sig-area { display: flex; justify-content: space-between; align-items: center; border: 1px solid #94a3b8; border-radius: 6px; padding: 14px; margin-top: 12px; }' +
+    '.footer { margin-top: 24px; font-size: 9.5pt; color: #64748b; text-align: right; }' +
+    '</style></head><body>' +
+
+    // 第 1 頁（A4 正面）
+    '<div>' +
+      '<h1>新北市立樟樹國際實中 - 教學巡堂紀錄表（正面）</h1>' +
+      '<div class="meta-bar">巡查日期：' + escapeHtmlGas(dateStr) + '（' + escapeHtmlGas(timeStr) + '）｜ 節次：' + escapeHtmlGas(period) + ' ｜ 巡查同仁：' + escapeHtmlGas(inspector) + '</div>' +
+      '<h2>一、 巡查總覽</h2>' +
+      '<table>' +
+        '<tr><th>巡查同仁</th><td>' + escapeHtmlGas(inspector) + '</td><th>整體概況</th><td><strong>' + escapeHtmlGas(overallStatus) + '</strong></td></tr>' +
+        '<tr><th>查核進度</th><td>' + escapeHtmlGas(progressText) + '</td><th>簽核狀態</th><td>' + (sigDataUrl ? '已完成手寫簽署' : '未簽名') + '</td></tr>' +
+      '</table>' +
+      '<h2>二、 需留意 / 異常班級摘要</h2>' +
+      '<div class="box">' + issueSummary + '</div>' +
+      '<div class="footer">第 1 頁 / 共 2 頁（A4 雙面列印格式）</div>' +
+    '</div>' +
+
+    // 第 2 頁（A4 背面：教學亮點、簽名壓入與核章）
+    '<div class="page-break">' +
+      '<h1>新北市立樟樹國際實中 - 教學巡堂紀錄表（背面・簽核頁）</h1>' +
+      '<div class="meta-bar">巡查日期：' + escapeHtmlGas(dateStr) + ' ｜ 節次：' + escapeHtmlGas(period) + '</div>' +
+      '<h2>三、 特殊教學活動 / 正常班級摘要</h2>' +
+      '<div class="box">' + pedagogySummary + '</div>' +
+      '<h2>四、 巡查同仁電子簽名</h2>' +
+      '<div class="sig-area">' +
+        '<div><div><strong>簽署人員：</strong>' + escapeHtmlGas(inspector) + '</div><div style="font-size:9pt;color:#64748b;margin-top:4px;">已於系統送出時完成手寫簽名並壓入本表單</div></div>' +
+        '<div style="text-align:center;">' + sigImgHtml + '</div>' +
+      '</div>' +
+      '<h2>五、 行政核備</h2>' +
+      '<table>' +
+        '<tr><th>組長 / 主任核章</th><td style="height:55px;"></td><th>日期</th><td></td></tr>' +
+      '</table>' +
+      '<div class="footer">第 2 頁 / 共 2 頁（A4 雙面列印格式）</div>' +
+    '</div>' +
+
+    '</body></html>';
+
+  var blob = Utilities.newBlob(html, "text/html", "inspection.html").getAs("application/pdf");
+  var folderName = "樟樹巡堂紀錄_A4_PDF";
+  var folders = DriveApp.getFoldersByName(folderName);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+
+  var fileName = "巡堂紀錄_" + dateStr.replace(/\//g, "-") + "_" + period + "_" + Utilities.formatDate(new Date(), "Asia/Taipei", "HHmmss") + ".pdf";
+  var file = folder.createFile(blob).setName(fileName);
+  return file.getUrl();
+}
+
+function escapeHtmlGas(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
