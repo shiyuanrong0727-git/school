@@ -48,36 +48,6 @@
     .animate-gentle {
       animation: gentle-pulse 2s infinite ease-in-out;
     }
-    /* A4 雙面列印專用樣式 */
-  @media print {
-    body {
-      background: white !important;
-      color: black !important;
-      font-size: 12pt;
-    }
-    /* 隱藏所有非列印元件 */
-    header, .fixed, button, .no-print, #admin-auth-modal, #settings-modal, #multi-role-modal {
-      display: none !important;
-    }
-    /* A4 實體頁面容器 */
-    .print-a4-page {
-      width: 210mm;
-      min-height: 297mm;
-      padding: 15mm 20mm;
-      margin: 0 auto;
-      page-break-after: always;
-      position: relative;
-      background: white;
-      box-sizing: border-box;
-    }
-    .print-a4-page:last-child {
-      page-break-after: avoid;
-    }
-    .print-signature-img {
-      max-height: 60px;
-      object-fit: contain;
-    }
-  }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans touch-action-manipulation antialiased selection:bg-school-100 pb-28">
@@ -237,13 +207,7 @@
       <div class="p-4 overflow-y-auto flex-1 space-y-3" id="summary-content-list">
       </div>
 
-     <div class="p-3 bg-slate-50 border-t border-slate-100 flex flex-col gap-2">
-        <!-- 【新增的 A4 列印按鈕】 -->
-        <button onclick="printA4Report()" class="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
-          <i class="fa-solid fa-print"></i>
-          <span>列印 A4 雙面巡堂報告（含簽名）</span>
-        </button>
-
+      <div class="p-3 bg-slate-50 border-t border-slate-100 flex flex-col gap-2">
         <button onclick="syncToGoogleSheets()" id="btn-sync-gsheet" class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
           <i class="fa-solid fa-cloud-arrow-up"></i>
           <span>一鍵寫入 Google 試算表（整合同仁巡查成一橫列）</span>
@@ -519,7 +483,7 @@
     let departmentRolesConfig = [
       {
         department: '教務處',
-        roles: ['教學組', '實研組', '設備組', '註冊組', '資訊組', '教務主任']
+        roles: ['教學組', '實研組', '設備組', '註冊組', '教務主任']
       },
       {
         department: '學務處',
@@ -535,15 +499,11 @@
       },
       {
         department: '圖書館',
-        roles: ['國際教育組', '圖書館主任']
+        roles: ['資訊組', '讀者服務組', '圖書館主任']
       },
       {
         department: '實習處',
         roles: ['實習組', '實習主任']
-      },
-      {
-        department: '補校',
-        roles: ['教導組', '補校主任']
       },
       {
         department: '校長室',
@@ -2006,7 +1966,8 @@
       renderNavigation();
       renderClassCards();
     };
-    function printA4Report() {
+  </script>
+  function printA4Report() {
       // 1. 檢查是否已經完成電子簽名
       if (!signatureDataUrl) {
         showToast("提醒：尚未完成手寫簽名，建議先送出並簽名再列印", "fa-triangle-exclamation");
@@ -2132,6 +2093,5 @@
       // 4. 呼叫瀏覽器列印窗體
       window.print();
     }
-  </script>
 </body>
 </html>
