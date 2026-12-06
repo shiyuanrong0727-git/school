@@ -27,12 +27,10 @@
     }
   </script>
   <style>
-    /* Prevent text selection when tapping quickly while walking */
     .touch-action-manipulation {
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
     }
-    /* Hide scrollbars for slick look while maintaining touch scroll */
     .no-scrollbar::-webkit-scrollbar {
       display: none;
     }
@@ -40,7 +38,6 @@
       -ms-overflow-style: none;
       scrollbar-width: none;
     }
-    /* Custom pulse for active status */
     @keyframes gentle-pulse {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.6; }
@@ -67,7 +64,6 @@
         <p class="text-xs text-slate-500 mt-0.5" id="current-time-display">載入時間中...</p>
       </div>
       <div class="flex items-center gap-1.5">
-        <!-- Quick Summary / Export Button -->
         <button onclick="toggleSummaryModal(true)" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium flex items-center gap-1.5 active:scale-95 transition">
           <i class="fa-solid fa-list-check text-slate-600"></i>
           <span class="text-xs font-bold" id="badge-abnormal-count">0 項需留意</span>
@@ -75,7 +71,6 @@
       </div>
     </div>
 
-    <!-- Inspector & Period Bar (處室快速勾選 + 巡查姓名) -->
     <div class="max-w-md mx-auto mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
       <div class="flex items-center gap-1.5 flex-1 min-w-[200px]">
         <i class="fa-regular fa-user text-slate-400"></i>
@@ -208,12 +203,23 @@
       </div>
 
       <div class="p-3 bg-slate-50 border-t border-slate-100 flex flex-col gap-2">
+        <div id="pdf-result-box" class="hidden p-2.5 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between gap-2">
+          <div class="text-xs text-emerald-900 font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-file-pdf text-rose-600 text-base"></i>
+            <span>A4 巡堂紀錄 PDF 已產生！</span>
+          </div>
+          <a id="pdf-open-link" href="#" target="_blank" rel="noopener noreferrer"
+             class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-xs flex items-center gap-1 active:scale-95 transition">
+            <i class="fa-solid fa-print"></i> 開啟列印
+          </a>
+        </div>
+
         <button onclick="syncToGoogleSheets()" id="btn-sync-gsheet" class="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
           <i class="fa-solid fa-cloud-arrow-up"></i>
-          <span>一鍵寫入 Google 試算表（整合同仁巡查成一橫列）</span>
+          <span>一鍵寫入 Google 試算表並產生 A4 PDF</span>
         </button>
         <p class="text-[10px] text-slate-400 text-center -mt-1">
-          ※ 每次巡查送出寫入一整橫列；下一位同仁或下一節次巡查送出將自動接續於下一列
+          ※ 送出簽名時已自動同步；若需手動補傳可再點擊此鈕
         </p>
 
         <div class="flex items-center justify-between gap-2">
@@ -306,45 +312,6 @@
                 連線測試
               </button>
             </div>
-          </div>
-
-          <div class="border border-slate-200 rounded-xl p-3 bg-white space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-slate-700 flex items-center gap-1.5">
-                <i class="fa-brands fa-google text-emerald-600"></i> Google 試算表 3 步驟串接教學
-              </span>
-              <button onclick="copyAppsScriptCode()" class="px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded text-[11px] font-bold">
-                <i class="fa-regular fa-copy"></i> 複製指令碼
-              </button>
-            </div>
-            <ol class="list-decimal list-inside space-y-1 text-slate-600 text-[11px] leading-normal">
-              <li>開啟您的 Google 試算表，點選上方工具列<strong>「擴充功能」➔「Apps Script」</strong>。</li>
-              <li>清空編輯器，貼上下方的<strong>指令碼</strong>。</li>
-              <li>點選右上角<strong>「部署」➔「新增部署作業」</strong>，類型選「網頁應用程式」，<strong>「誰可以存取」請務必選「所有人」</strong>，部署完成即可！</li>
-            </ol>
-            
-            <textarea id="apps-script-code-box" readonly class="w-full h-28 bg-slate-900 text-emerald-300 font-mono text-[10px] p-2 rounded-lg leading-tight select-all focus:outline-none">function doPost(e) {
-  try {
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
-    var payload = JSON.parse(e.postData.contents);
-    if (payload.action === "test") {
-      return ContentService.createTextOutput(JSON.stringify({status: "ok", msg: "連線成功！"})).setMimeType(ContentService.MimeType.JSON);
-    }
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(["巡查日期", "紀錄時間", "節次", "巡堂同仁", "整體概況", "需留意/異常班級摘要", "特殊教學活動班級摘要", "查核進度", "電子簽核狀態"]);
-    }
-    if (payload.row && Array.isArray(payload.row)) {
-      sheet.appendRow(payload.row);
-    } else if (payload.rows && payload.rows.length > 0) {
-      payload.rows.forEach(function(row) {
-        sheet.appendRow(row);
-      });
-    }
-    return ContentService.createTextOutput(JSON.stringify({status: "success"})).setMimeType(ContentService.MimeType.JSON);
-  } catch(err) {
-    return ContentService.createTextOutput(JSON.stringify({status: "error", message: err.toString()})).setMimeType(ContentService.MimeType.JSON);
-  }
-}</textarea>
           </div>
 
           <div class="border border-slate-200 rounded-xl p-3 bg-white space-y-2 mt-2">
@@ -454,7 +421,7 @@
               <span class="text-[11px]">請在此空白處簽名（支援手指觸控與滑鼠）</span>
             </div>
           </div>
-          <p class="text-[10px] text-slate-400">※ 簽名將與本節次巡堂結果合併存檔，以供後續核備與查照。</p>
+          <p class="text-[10px] text-slate-400">※ 簽名將自動壓入 A4 雙面 PDF 並傳送至 Google 試算表存檔。</p>
         </div>
       </div>
 
@@ -476,39 +443,14 @@
   </div>
 
   <script>
-    /* ==========================================================================
-       1. DATA STRUCTURE & INITIALIZATION
-       ========================================================================== */
-
     let departmentRolesConfig = [
-      {
-        department: '教務處',
-        roles: ['教學組', '實研組', '設備組', '註冊組', '教務主任']
-      },
-      {
-        department: '學務處',
-        roles: ['訓育組', '生輔組', '體育組', '衛生組', '學務主任']
-      },
-      {
-        department: '總務處',
-        roles: ['庶務組', '文書組', '出納組', '總務主任']
-      },
-      {
-        department: '輔導室',
-        roles: ['輔導組', '資料組', '特教組', '輔導主任']
-      },
-      {
-        department: '圖書館',
-        roles: ['資訊組', '讀者服務組', '圖書館主任']
-      },
-      {
-        department: '實習處',
-        roles: ['實習組', '實習主任']
-      },
-      {
-        department: '校長室',
-        roles: ['校長', '秘書', '巡查委員']
-      }
+      { department: '教務處', roles: ['教學組', '實研組', '設備組', '註冊組', '教務主任'] },
+      { department: '學務處', roles: ['訓育組', '生輔組', '體育組', '衛生組', '學務主任'] },
+      { department: '總務處', roles: ['庶務組', '文書組', '出納組', '總務主任'] },
+      { department: '輔導室', roles: ['輔導組', '資料組', '特教組', '輔導主任'] },
+      { department: '圖書館', roles: ['資訊組', '讀者服務組', '圖書館主任'] },
+      { department: '實習處', roles: ['實習組', '實習主任'] },
+      { department: '校長室', roles: ['校長', '秘書', '巡查委員'] }
     ];
 
     let selectedInspectors = [
@@ -572,14 +514,13 @@
       }
     ];
 
-    // 已為您帶入您的專屬 Google Apps Script 部署網址：
     let googleSheetWebhookUrl = 'https://script.google.com/macros/s/AKfycbxeohCCQoW38XXfRxotADT4se0qJ47xWiLw77JNfm9BmuMt50gkX9J42VP1nW8KZX03Rg/exec';
-
     let adminPinCode = '8888';
 
     let inspectionData = {};
     let currentBuildingId = '忠孝';
     let currentFloor = '1F';
+    let isSyncing = false;
 
     let signatureCanvas = null;
     let signatureCtx = null;
@@ -597,7 +538,6 @@
             const classNumber = `${b.id}${f.name.replace('F', '')}0${idx + 1}`;
             const fullClassName = `${b.id}棟 ${f.name} - ${cName}`;
             const key = `${b.id}_${f.name}_${classNumber}`;
-
             const prev = oldData[key];
 
             inspectionData[key] = {
@@ -615,11 +555,6 @@
           });
         });
       });
-
-      const bHint = document.getElementById('header-building-count-hint');
-      if (bHint) {
-        bHint.innerText = `共 ${schoolConfig.length} 棟校舍 · ${Object.keys(inspectionData).length} 個班級/專科教室`;
-      }
     }
 
     function renderDepartmentsDropdown() {
@@ -628,7 +563,6 @@
       if (!deptSelect || !roleSelect) return;
 
       const currentSelectedDept = selectedInspectors.length > 0 ? selectedInspectors[0].dept : departmentRolesConfig[0]?.department;
-
       deptSelect.innerHTML = departmentRolesConfig.map(d => `
         <option value="${escapeHtml(d.department)}" ${d.department === currentSelectedDept ? 'selected' : ''}>
           ${escapeHtml(d.department)}
@@ -645,7 +579,6 @@
 
       const deptObj = departmentRolesConfig.find(d => d.department === deptName) || departmentRolesConfig[0];
       const roles = deptObj ? deptObj.roles : ['巡堂人員'];
-
       const currentSelectedRole = selectedInspectors.find(i => i.dept === deptName)?.role || roles[0];
 
       roleSelect.innerHTML = roles.map(r => `
@@ -924,7 +857,7 @@
           <div class="bg-white rounded-2xl p-6 text-center border border-slate-200 text-slate-400">
             <i class="fa-solid fa-folder-open text-3xl text-slate-300 mb-2"></i>
             <p class="font-bold text-sm text-slate-600">本樓層尚無班級資料</p>
-            <p class="text-xs text-slate-400 mt-1">請至上方「⚙️ 設定」中自訂此樓層班級</p>
+            <p class="text-xs text-slate-400 mt-1">請至下方「後台管理」自訂此樓層班級</p>
           </div>
         `;
         updateGlobalCounters();
@@ -1433,30 +1366,13 @@
       ];
 
       departmentRolesConfig = [
-        {
-          department: '教務處',
-          roles: ['教學組', '實研組', '設備組', '註冊組', '教務主任']
-        },
-        {
-          department: '學務處',
-          roles: ['訓育組', '生輔組', '體育組', '衛生組', '學務主任']
-        },
-        {
-          department: '總務處',
-          roles: ['庶務組', '文書組', '出納組', '總務主任']
-        },
-        {
-          department: '輔導室',
-          roles: ['輔導組', '資料組', '特教組', '輔導主任']
-        },
-        {
-          department: '圖書館',
-          roles: ['資訊組', '讀者服務組', '圖書館主任']
-        },
-        {
-          department: '校長室',
-          roles: ['校長', '秘書', '巡查委員']
-        }
+        { department: '教務處', roles: ['教學組', '實研組', '設備組', '註冊組', '教務主任'] },
+        { department: '學務處', roles: ['訓育組', '生輔組', '體育組', '衛生組', '學務主任'] },
+        { department: '總務處', roles: ['庶務組', '文書組', '出納組', '總務主任'] },
+        { department: '輔導室', roles: ['輔導組', '資料組', '特教組', '輔導主任'] },
+        { department: '圖書館', roles: ['資訊組', '讀者服務組', '圖書館主任'] },
+        { department: '實習處', roles: ['實習組', '實習主任'] },
+        { department: '校長室', roles: ['校長', '秘書', '巡查委員'] }
       ];
 
       selectedInspectors = [{ dept: '教務處', role: '教學組' }];
@@ -1500,27 +1416,8 @@
       showToast("後台設定（校舍/班級/處室組別/Sheet）已更新套用！");
     }
 
-    /* ==================== GOOGLE SHEETS SYNC LOGIC ==================== */
-    function copyAppsScriptCode() {
-      const code = document.getElementById('apps-script-code-box').value;
-      const ta = document.createElement("textarea");
-      ta.value = code;
-      ta.style.position = "fixed";
-      ta.style.left = "-9999px";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        showToast("Apps Script 程式碼已複製！請至 Google 試算表貼上");
-      } catch (e) {
-        showToast("複製失敗，請手動全選複製");
-      }
-      document.body.removeChild(ta);
-    }
-
     async function testGoogleSheetConnection() {
       const url = document.getElementById('setting-gas-url').value.trim() || googleSheetWebhookUrl;
-
       showToast("正在測試連線中...", "fa-spinner fa-spin");
       try {
         const res = await fetch(url, {
@@ -1530,7 +1427,7 @@
         });
         const result = await res.json();
         if (result.status === "ok") {
-          showToast("連線成功！Google 試算表串接正常！");
+          showToast(result.msg || "連線成功！Google 試算表串接正常！");
         } else {
           showToast("已收到回傳但格式異常，請確認部署權限");
         }
@@ -1540,12 +1437,21 @@
     }
 
     async function syncToGoogleSheets() {
-      const url = googleSheetWebhookUrl || (document.getElementById('setting-gas-url') ? document.getElementById('setting-gas-url').value.trim() : '');
+      if (isSyncing) return;
 
+      const url = googleSheetWebhookUrl || (document.getElementById('setting-gas-url') ? document.getElementById('setting-gas-url').value.trim() : '');
+      if (!url) {
+        showToast("尚未設定 Google Apps Script 網址", "fa-triangle-exclamation");
+        return;
+      }
+
+      isSyncing = true;
       const btn = document.getElementById('btn-sync-gsheet');
-      const originalText = btn.innerHTML;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在濃縮並傳送至 Google 試算表...';
-      btn.disabled = true;
+      const originalText = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在產生全校 A4 PDF 並寫入試算表...';
+        btn.disabled = true;
+      }
 
       const now = new Date();
       const dateStr = now.toLocaleDateString('zh-TW');
@@ -1556,6 +1462,28 @@
       const allItems = Object.values(inspectionData);
       const totalClasses = allItems.length;
       const checkedClasses = allItems.filter(i => i.reviewed || i.selectedTags.length > 0 || (i.remark && i.remark.trim().length > 0)).length;
+
+      // 整理全校所有班級明細供 A4 PDF 完整列印
+      const allClassesPayload = allItems.map(item => {
+        const tagObjs = item.selectedTags.map(tid => STATUS_TAGS.find(x => x.id === tid)).filter(Boolean);
+        const hasWarn = tagObjs.some(t => t.type === 'warning') || (item.remark && item.remark.trim().length > 0);
+        const hasPedagogy = tagObjs.some(t => t.type === 'pedagogy');
+
+        let statusType = 'normal';
+        if (hasWarn) statusType = 'warning';
+        else if (hasPedagogy) statusType = 'pedagogy';
+
+        return {
+          buildingId: item.buildingId,
+          floor: item.floor,
+          classId: item.classId,
+          displayName: item.displayName,
+          statusType: statusType,
+          reviewed: item.reviewed,
+          tagLabels: tagObjs.map(t => t.label),
+          remark: (item.remark || '').trim()
+        };
+      });
 
       const issueItems = allItems.filter(item => {
         const hasWarnTag = item.selectedTags.some(tid => {
@@ -1615,22 +1543,49 @@
       ];
 
       try {
-        await fetch(url, {
+        const response = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
-            action: "append",
+            action: "appendAndPdf",
             row: singleInspectionRow,
-            rows: [singleInspectionRow]
+            meta: {
+              dateStr: dateStr,
+              timeStr: timeStr,
+              period: period,
+              inspector: inspector,
+              overallStatus: overallStatus,
+              progressText: progressText,
+              issueSummaryText: issueSummaryText,
+              pedagogySummaryText: pedagogySummaryText,
+              signatureDataUrl: signatureDataUrl || "",
+              allClasses: allClassesPayload
+            }
           })
         });
 
-        showToast("✅ 已成功寫入 Google 試算表！");
+        const resData = await response.json();
+        if (resData.status === "success") {
+          showToast("✅ 寫入成功並已產生 A4 PDF！");
+          if (resData.pdfUrl && resData.pdfUrl.startsWith("http")) {
+            const pdfBox = document.getElementById('pdf-result-box');
+            const pdfLink = document.getElementById('pdf-open-link');
+            if (pdfBox && pdfLink) {
+              pdfLink.href = resData.pdfUrl;
+              pdfBox.classList.remove('hidden');
+            }
+          }
+        } else {
+          showToast(`⚠️ 同步異常：${resData.message || '請檢查試算表權限'}`, "fa-triangle-exclamation");
+        }
       } catch (e) {
-        showToast("同步訊號已送出（若試算表未更新請檢查權限設定）");
+        showToast("已送出請求，請至 Google 試算表確認資料與 PDF 連結");
       } finally {
-        btn.innerHTML = originalText;
-        btn.disabled = false;
+        isSyncing = false;
+        if (btn) {
+          btn.innerHTML = originalText;
+          btn.disabled = false;
+        }
       }
     }
 
@@ -1642,7 +1597,6 @@
         return t && t.type === 'warning';
       }));
       const checkedCount = all.filter(item => item.reviewed || item.selectedTags.length > 0 || item.remark.trim().length > 0).length;
-      
       const pct = total > 0 ? Math.round((checkedCount / total) * 100) : 0;
 
       document.getElementById('global-checked-count').innerText = checkedCount;
@@ -1675,17 +1629,6 @@
       const all = Object.values(inspectionData);
       const recorded = all.filter(item => item.selectedTags.length > 0 || item.remark.trim().length > 0);
 
-      if (recorded.length === 0) {
-        container.innerHTML = `
-          <div class="py-12 text-center text-slate-400">
-            <i class="fa-regular fa-circle-check text-4xl text-emerald-500 mb-2"></i>
-            <p class="font-bold text-slate-700 text-sm">目前尚無標記紀錄</p>
-            <p class="text-xs mt-1">巡查時點選標籤或備註即會顯示在此清單中</p>
-          </div>
-        `;
-        return;
-      }
-
       let signatureHtml = '';
       if (signatureDataUrl) {
         signatureHtml = `
@@ -1697,6 +1640,17 @@
             <img src="${signatureDataUrl}" alt="同仁電子簽名" class="h-10 max-w-[120px] bg-white border border-emerald-200 rounded p-0.5 object-contain shadow-2xs">
           </div>
         `;
+      }
+
+      if (recorded.length === 0) {
+        container.innerHTML = signatureHtml + `
+          <div class="py-10 text-center text-slate-400">
+            <i class="fa-regular fa-circle-check text-4xl text-emerald-500 mb-2"></i>
+            <p class="font-bold text-slate-700 text-sm">目前尚無標記異常紀錄</p>
+            <p class="text-xs mt-1">巡查時點選標籤或備註即會顯示在此清單中</p>
+          </div>
+        `;
+        return;
       }
 
       container.innerHTML = signatureHtml + recorded.map(item => {
@@ -1788,7 +1742,6 @@
 
         const status = hasWarning ? "待留意" : (item.selectedTags.length > 0 ? "已巡查" : "未記錄");
         const cleanRemark = `"${(item.remark || '').replace(/"/g, '""')}"`;
-        
         csvContent += `${date},${period},${inspector},${item.buildingId}棟,${item.floor},${item.classId},${item.className},${status},"${tagNames}",${cleanRemark}\n`;
       });
 
@@ -1808,7 +1761,6 @@
       all.forEach(i => i.reviewed = true);
       renderNavigation();
       renderClassCards();
-
       toggleConfirmModal(true);
     }
 
@@ -1930,249 +1882,43 @@
       syncToGoogleSheets();
     }
 
-    async function syncToGoogleSheets() {
-      const url = googleSheetWebhookUrl || (document.getElementById('setting-gas-url') ? document.getElementById('setting-gas-url').value.trim() : '');
-      if (!url) {
-        showToast("尚未設定 Google Apps Script 網址", "fa-triangle-exclamation");
-        return;
-      }
+    function showToast(msg, icon = 'fa-circle-check') {
+      const toast = document.getElementById('toast');
+      const iconEl = document.getElementById('toast-icon');
+      const textEl = document.getElementById('toast-message');
 
-      const btn = document.getElementById('btn-sync-gsheet');
-      const originalText = btn ? btn.innerHTML : '';
-      if (btn) {
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在產生 PDF 並寫入 Google 試算表...';
-        btn.disabled = true;
-      }
+      iconEl.className = `fa-solid ${icon} text-emerald-400`;
+      textEl.innerText = msg;
 
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+
+      setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0', 'pointer-events-none');
+      }, 2400);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+
+    function updateHeaderTime() {
       const now = new Date();
-      const dateStr = now.toLocaleDateString('zh-TW');
+      const dateStr = now.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' });
       const timeStr = now.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
-      const inspector = getInspectorsFormattedString();
-      const period = document.getElementById('period-select').value;
-
-      const allItems = Object.values(inspectionData);
-      const totalClasses = allItems.length;
-      const checkedClasses = allItems.filter(i => i.reviewed || i.selectedTags.length > 0 || (i.remark && i.remark.trim().length > 0)).length;
-
-      const issueItems = allItems.filter(item => {
-        const hasWarnTag = item.selectedTags.some(tid => {
-          const t = STATUS_TAGS.find(x => x.id === tid);
-          return t && t.type === 'warning';
-        });
-        return hasWarnTag || (item.remark && item.remark.trim().length > 0);
-      });
-
-      const pedagogyItems = allItems.filter(item => {
-        return item.selectedTags.some(tid => {
-          const t = STATUS_TAGS.find(x => x.id === tid);
-          return t && (t.type === 'pedagogy' || t.type === 'normal');
-        });
-      });
-
-      let issueSummaryText = "全校教學與秩序正常，無特別異常";
-      if (issueItems.length > 0) {
-        issueSummaryText = issueItems.map(it => {
-          const tags = it.selectedTags.map(tid => {
-            const f = STATUS_TAGS.find(t => t.id === tid);
-            return f ? f.label : tid;
-          }).join('、');
-          let desc = `【${it.className}】`;
-          if (tags) desc += ` ${tags}`;
-          if (it.remark && it.remark.trim()) desc += ` (備註: ${it.remark.trim()})`;
-          return desc;
-        }).join('；\n');
-      }
-
-      let pedagogySummaryText = "常態教學";
-      if (pedagogyItems.length > 0) {
-        pedagogySummaryText = pedagogyItems.map(it => {
-          const pTags = it.selectedTags
-            .map(tid => STATUS_TAGS.find(t => t.id === tid))
-            .filter(t => t && (t.type === 'pedagogy' || t.type === 'normal'))
-            .map(t => t.label)
-            .join('、');
-          return `【${it.className}】${pTags}`;
-        }).join('；\n');
-      }
-
-      const overallStatus = issueItems.length > 0 ? `有 ${issueItems.length} 項需留意` : "良好正常";
-      const progressText = `${checkedClasses}/${totalClasses} 班 (${Math.round((checkedClasses / (totalClasses || 1)) * 100)}%)`;
-      const signStatus = signatureDataUrl ? "已完成手寫電子簽署" : "未簽名";
-
-      const singleInspectionRow = [
-        dateStr,
-        timeStr,
-        period,
-        inspector,
-        overallStatus,
-        issueSummaryText,
-        pedagogySummaryText,
-        progressText,
-        signStatus
-      ];
-
-      try {
-        await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: "appendAndPdf",
-            row: singleInspectionRow,
-            meta: {
-              dateStr: dateStr,
-              timeStr: timeStr,
-              period: period,
-              inspector: inspector,
-              overallStatus: overallStatus,
-              progressText: progressText,
-              issueSummaryText: issueSummaryText,
-              pedagogySummaryText: pedagogySummaryText,
-              signatureDataUrl: signatureDataUrl || ""
-            }
-          })
-        });
-
-        showToast("✅ 已送出簽名並產生 A4 PDF，請至 Google 試算表查看連結！");
-      } catch (e) {
-        showToast("已送出請求，請至 Google 試算表確認是否已新增資料");
-      } finally {
-        if (btn) {
-          btn.innerHTML = originalText;
-          btn.disabled = false;
-        }
-      }
-    }
-    function doPost(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getActiveSheet();
-    var payload = JSON.parse(e.postData.contents);
-
-    if (payload.action === "test") {
-      return ContentService.createTextOutput(JSON.stringify({ status: "ok", msg: "連線成功！" }))
-        .setMimeType(ContentService.MimeType.JSON);
+      document.getElementById('current-time-display').innerText = `${dateStr} · ${timeStr}`;
     }
 
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow([
-        "巡查日期", "紀錄時間", "節次", "巡堂同仁", "整體概況",
-        "需留意/異常班級摘要", "特殊教學活動班級摘要", "查核進度",
-        "電子簽核狀態", "A4雙面PDF連結"
-      ]);
-    }
-
-    var meta = payload.meta || {};
-    var pdfUrl = "";
-
-    if (meta.dateStr || payload.row) {
-      pdfUrl = createInspectionA4Pdf(ss, meta, payload.row || []);
-    }
-
-    var rowToAppend = Array.isArray(payload.row) ? payload.row.slice() : [
-      meta.dateStr || "",
-      meta.timeStr || "",
-      meta.period || "",
-      meta.inspector || "",
-      meta.overallStatus || "",
-      meta.issueSummaryText || "",
-      meta.pedagogySummaryText || "",
-      meta.progressText || "",
-      meta.signatureDataUrl ? "已完成手寫電子簽署" : "未簽名"
-    ];
-
-    while (rowToAppend.length < 9) {
-      rowToAppend.push("");
-    }
-    rowToAppend[9] = pdfUrl;
-
-    sheet.appendRow(rowToAppend);
-
-    return ContentService.createTextOutput(JSON.stringify({ status: "success", pdfUrl: pdfUrl }))
-      .setMimeType(ContentService.MimeType.JSON);
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-}
-
-function createInspectionA4Pdf(ss, meta, rowArr) {
-  var dateStr = meta.dateStr || rowArr[0] || "";
-  var timeStr = meta.timeStr || rowArr[1] || "";
-  var period = meta.period || rowArr[2] || "";
-  var inspector = meta.inspector || rowArr[3] || "";
-  var overallStatus = meta.overallStatus || rowArr[4] || "";
-  var issueSummary = escapeHtmlGas(meta.issueSummaryText || rowArr[5] || "無").replace(/\n/g, "<br>");
-  var pedagogySummary = escapeHtmlGas(meta.pedagogySummaryText || rowArr[6] || "常態教學").replace(/\n/g, "<br>");
-  var progressText = meta.progressText || rowArr[7] || "";
-  var sigDataUrl = meta.signatureDataUrl || "";
-
-  var sigImgHtml = sigDataUrl
-    ? '<img src="' + sigDataUrl + '" style="max-height: 65px; max-width: 180px; object-fit: contain;" alt="巡查同仁簽名">'
-    : '<span style="color: #888; font-size: 10pt;">（未附簽名檔）</span>';
-
-  var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
-    '@page { size: A4 portrait; margin: 15mm 18mm; }' +
-    'body { font-family: "Noto Sans TC", "Microsoft JhengHei", Arial, sans-serif; color: #1e293b; font-size: 11pt; line-height: 1.5; margin: 0; padding: 0; }' +
-    '.page-break { page-break-before: always; }' +
-    'h1 { font-size: 17pt; color: #14532d; text-align: center; margin: 0 0 6px 0; border-bottom: 2px solid #166534; padding-bottom: 8px; }' +
-    '.meta-bar { text-align: center; font-size: 10pt; color: #475569; margin-bottom: 16px; }' +
-    'h2 { font-size: 12pt; color: #166534; border-left: 4px solid #16a34a; padding-left: 8px; margin: 16px 0 8px 0; }' +
-    'table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10pt; }' +
-    'th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; vertical-align: top; }' +
-    'th { background-color: #f1f5f9; width: 22%; font-weight: bold; }' +
-    '.box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; background: #f8fafc; margin-bottom: 14px; }' +
-    '.sig-area { display: flex; justify-content: space-between; align-items: center; border: 1px solid #94a3b8; border-radius: 6px; padding: 14px; margin-top: 12px; }' +
-    '.footer { margin-top: 24px; font-size: 9.5pt; color: #64748b; text-align: right; }' +
-    '</style></head><body>' +
-
-    // 第 1 頁（A4 正面）
-    '<div>' +
-      '<h1>新北市立樟樹國際實中 - 教學巡堂紀錄表（正面）</h1>' +
-      '<div class="meta-bar">巡查日期：' + escapeHtmlGas(dateStr) + '（' + escapeHtmlGas(timeStr) + '）｜ 節次：' + escapeHtmlGas(period) + ' ｜ 巡查同仁：' + escapeHtmlGas(inspector) + '</div>' +
-      '<h2>一、 巡查總覽</h2>' +
-      '<table>' +
-        '<tr><th>巡查同仁</th><td>' + escapeHtmlGas(inspector) + '</td><th>整體概況</th><td><strong>' + escapeHtmlGas(overallStatus) + '</strong></td></tr>' +
-        '<tr><th>查核進度</th><td>' + escapeHtmlGas(progressText) + '</td><th>簽核狀態</th><td>' + (sigDataUrl ? '已完成手寫簽署' : '未簽名') + '</td></tr>' +
-      '</table>' +
-      '<h2>二、 需留意 / 異常班級摘要</h2>' +
-      '<div class="box">' + issueSummary + '</div>' +
-      '<div class="footer">第 1 頁 / 共 2 頁（A4 雙面列印格式）</div>' +
-    '</div>' +
-
-    // 第 2 頁（A4 背面：教學亮點、簽名壓入與核章）
-    '<div class="page-break">' +
-      '<h1>新北市立樟樹國際實中 - 教學巡堂紀錄表（背面・簽核頁）</h1>' +
-      '<div class="meta-bar">巡查日期：' + escapeHtmlGas(dateStr) + ' ｜ 節次：' + escapeHtmlGas(period) + '</div>' +
-      '<h2>三、 特殊教學活動 / 正常班級摘要</h2>' +
-      '<div class="box">' + pedagogySummary + '</div>' +
-      '<h2>四、 巡查同仁電子簽名</h2>' +
-      '<div class="sig-area">' +
-        '<div><div><strong>簽署人員：</strong>' + escapeHtmlGas(inspector) + '</div><div style="font-size:9pt;color:#64748b;margin-top:4px;">已於系統送出時完成手寫簽名並壓入本表單</div></div>' +
-        '<div style="text-align:center;">' + sigImgHtml + '</div>' +
-      '</div>' +
-      '<h2>五、 行政核備</h2>' +
-      '<table>' +
-        '<tr><th>組長 / 主任核章</th><td style="height:55px;"></td><th>日期</th><td></td></tr>' +
-      '</table>' +
-      '<div class="footer">第 2 頁 / 共 2 頁（A4 雙面列印格式）</div>' +
-    '</div>' +
-
-    '</body></html>';
-
-  var blob = Utilities.newBlob(html, "text/html", "inspection.html").getAs("application/pdf");
-  var folderName = "樟樹巡堂紀錄_A4_PDF";
-  var folders = DriveApp.getFoldersByName(folderName);
-  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
-
-  var fileName = "巡堂紀錄_" + dateStr.replace(/\//g, "-") + "_" + period + "_" + Utilities.formatDate(new Date(), "Asia/Taipei", "HHmmss") + ".pdf";
-  var file = folder.createFile(blob).setName(fileName);
-  return file.getUrl();
-}
-
-function escapeHtmlGas(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+    window.onload = function() {
+      initializeData();
+      renderDepartmentsDropdown();
+      updateHeaderTime();
+      setInterval(updateHeaderTime, 30000);
+      renderNavigation();
+      renderClassCards();
+    };
+  </script>
+</body>
+</html>
